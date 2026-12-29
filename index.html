@@ -292,6 +292,22 @@
             height: 100%;
         }
 
+        .map-center-dot {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 12px;
+            height: 12px;
+            margin-left: -6px;
+            margin-top: -6px;
+            border-radius: 50%;
+            background: #ff0000;
+            border: 2px solid #ffffff;
+            box-shadow: 0 0 4px rgba(0, 0, 0, 0.7);
+            z-index: 950;
+            pointer-events: none;
+        }
+
         .logo,
         .google-label {
             position: absolute;
@@ -470,6 +486,7 @@
                     <div class="map-overlay" id="mapOverlay">
                         <div class="logo">GPS Map Camera</div>
                         <div id="map"></div>
+                        <div class="map-center-dot" aria-hidden="true"></div>
                         <div class="google-label">Google</div>
                     </div>
 
@@ -525,6 +542,16 @@
             mapOverlay.style.height = height + "px";
             mapSizeSlider.value = clamped;
             mapSizeValue.textContent = clamped + "px";
+
+            const dot = mapOverlay.querySelector(".map-center-dot");
+            if (dot) {
+                const dotSize = Math.max(8, Math.min(18, Math.round(clamped * 0.10)));
+                dot.style.width = dotSize + "px";
+                dot.style.height = dotSize + "px";
+                dot.style.marginLeft = -(dotSize / 2) + "px";
+                dot.style.marginTop = -(dotSize / 2) + "px";
+            }
+
             if (map) {
                 setTimeout(() => map.invalidateSize(), 120);
             }
