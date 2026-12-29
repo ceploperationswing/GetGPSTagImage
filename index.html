@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPS Image Generator</title>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, Helvetica, sans-serif;
+            background: #f3f4f6;
+            color: #1f2937;
+        }
+
+        .card {
+            max-width: 750px;
+            margin: 0 auto 20px;
+            padding: 25px;
+            background: #fff;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        h2 {
+            margin: 0 0 20px;
+            text-align: center;
+            color: #1f2937;
+        }
+
+        .formRow {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
+        }
+
+        .formRow label {
+            width: 150px;
+            font-weight: 600;
+            font-size: 14px;
+            color: #374151;
+            flex-shrink: 0;
+        }
+
+        .formRow input[type="text"],
+        .formRow input[type="file"],
+        .formRow textarea {
+            flex: 1;
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 14px;
+            font-family: inherit;
+        }
+
+        .formRow textarea {
+            resize: vertical;
+            min-height: 85px;
+        }
+
+        .btnRow {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            border: none;
+            padding: 12px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+            color: #fff;
+            transition: transform 0.2s, opacity 0.2s;
+        }
+
+        .btn:hover {
+            transform: scale(1.03);
+            opacity: 0.92;
+        }
+
+        .btn-blue {
+            background: #2563eb;
+        }
+
+        .btn-green {
+            background: #16a34a;
+        }
+
+        /* GPS Image Preview Area */
+        .preview-wrapper {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .image-container {
+            position: relative;
+            display: inline-block;
+            width: 450px;
+            max-width: 100%;
+            background: #ddd;
+            overflow: hidden;
+        }
+
+        .main-image {
+            display: block;
+            width: 100%;
+            height: 450px;
+            object-fit: cover;
+            background: #e5e7eb;
+        }
+
+        .map-overlay {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            width: 110px;
+            height: 85px;
+            border-radius: 5px;
+            overflow: hidden;
+            background: #fff;
+            opacity: 0.85;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+        }
+
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+
+        .logo,
+        .google-label {
+            position: absolute;
+            color: #fff;
+            z-index: 1000;
+            font-size: 8px;
+            text-shadow: 1px 1px 2px #000;
+            pointer-events: none;
+        }
+
+        .logo {
+            top: 4px;
+            left: 6px;
+        }
+
+        .google-label {
+            bottom: 4px;
+            left: 6px;
+        }
+
+        .overlay-text {
+            position: absolute;
+            bottom: 15px;
+            right: 15px;
+            max-width: 300px;
+            color: #fff;
+            text-align: right;
+            text-shadow: 1px 1px 4px #000, 0 0 6px rgba(0, 0, 0, 0.8);
+            font-size: 12px;
+            line-height: 1.35;
+        }
+
+        @media (max-width: 600px) {
+            .formRow {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 6px;
+            }
+
+            .formRow label {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="card">
+        <h2>GPS Image Generator</h2>
+
+        <div class="formRow">
+            <label for="meterNumber">Meter Number</label>
+            <input type="text" id="meterNumber" placeholder="e.g. MTR-10293847">
+        </div>
+
+        <div class="formRow">
+            <label for="imageUpload">Upload Picture</label>
+            <input type="file" id="imageUpload" accept="image/*" onchange="loadImage(event)">
+        </div>
+
+        <div class="formRow">
+            <label for="dateTime">Date & Time</label>
+            <input type="text" id="dateTime" placeholder="e.g. 26-12-2026 14:00 or 2026-12-26T12:00">
+        </div>
+
+        <div class="formRow">
+            <label for="coordinates">Coordinates</label>
+            <input type="text" id="coordinates" placeholder="e.g. 26.843987, 80.943913">
+        </div>
+
+        <div class="formRow">
+            <label>Google Maps</label>
+            <a id="gpsLink" href="#" target="_blank" style="font-size: 14px; color: #2563eb;">
+                Open Location in Google Maps
+            </a>
+        </div>
+
+        <div class="formRow">
+            <label for="address">Address</label>
+            <textarea id="address" rows="4" placeholder="Address will auto-fill from coordinates or type manually"></textarea>
+        </div>
+
+        <div class="btnRow">
+            <button onclick="fetchAddressFromCoordinates()" class="btn btn-blue">
+                Update GPS Details
+            </button>
+            <button onclick="downloadGPSImage()" class="btn btn-green">
+                Download GPS Image
+            </button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="preview-wrapper">
+            <div class="image-container" id="captureArea">
+                <img class="main-image" id="uploadImg" alt="Uploaded Preview">
+
+                <div class="map-overlay">
+                    <div class="logo">GPS Map Camera</div>
+                    <div id="map"></div>
+                    <div class="google-label">Google</div>
+                </div>
+
+                <div class="overlay-text" id="locationInfo">GPS Details Loading...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const meterNumber = document.getElementById("meterNumber");
+        const uploadImg = document.getElementById("uploadImg");
+        const dateTime = document.getElementById("dateTime");
+        const coordinates = document.getElementById("coordinates");
+        const address = document.getElementById("address");
+        const gpsLink = document.getElementById("gpsLink");
+        const locationInfo = document.getElementById("locationInfo");
+
+        let map, marker;
+        let lastLat = null;
+        let lastLng = null;
+
+        function initializeMap() {
+            map = L.map("map", {
+                zoomControl: false,
+                attributionControl: false,
+                dragging: false,
+                scrollWheelZoom: false,
+                doubleClickZoom: false,
+                boxZoom: false,
+                keyboard: false
+            });
+
+            map.setView([26.8467, 80.9462], 18);
+
+            L.tileLayer(
+                "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+                {
+                    maxZoom: 20,
+                    crossOrigin: true
+                }
+            ).addTo(map);
+
+            marker = L.circleMarker([26.8467, 80.9462], {
+                radius: 6,
+                fillColor: "#ff0000",
+                color: "#ffffff",
+                weight: 2,
+                fillOpacity: 1
+            }).addTo(map);
+        }
+
+        function loadImage(event) {
+            const file = event.target.files[0];
+            if (file) {
+                uploadImg.src = URL.createObjectURL(file);
+            }
+        }
+
+        function formatDateTime(input) {
+    if (!input || !input.trim()) return "";
+    const str = input.trim();
+
+    let day, month, year, hour = 0, minute = 0;
+
+    // 0. Match compact DDMMYYYY (with optional time & AM/PM)
+    let m = str.match(/^(\d{2})(\d{2})(\d{4})(?:[\s,T]+(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?)?$/i);
+    if (m) {
+        day = parseInt(m[1], 10);
+        month = parseInt(m[2], 10) - 1;
+        year = parseInt(m[3], 10);
+        hour = m[4] ? parseInt(m[4], 10) : 0;
+        minute = m[5] ? parseInt(m[5], 10) : 0;
+        const ampm = m[6] ? m[6].toUpperCase() : null;
+
+        if (ampm === "PM" && hour < 12) hour += 12;
+        if (ampm === "AM" && hour === 12) hour = 0;
+    } else if ((m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:[\s,T]+(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?)?$/i))) {
+        // Match DD/MM/YYYY or DD-MM-YYYY (with optional time and AM/PM)
+        day = parseInt(m[1], 10);
+        month = parseInt(m[2], 10) - 1;
+        year = parseInt(m[3], 10);
+        hour = m[4] ? parseInt(m[4], 10) : 0;
+        minute = m[5] ? parseInt(m[5], 10) : 0;
+        const ampm = m[6] ? m[6].toUpperCase() : null;
+
+        if (ampm === "PM" && hour < 12) hour += 12;
+        if (ampm === "AM" && hour === 12) hour = 0;
+    } else {
+        // Fallback for ISO / YYYY-MM-DD / text date-times
+        const parsed = new Date(str);
+        if (isNaN(parsed.getTime())) {
+            return str;
+        }
+        day = parsed.getDate();
+        month = parsed.getMonth();
+        year = parsed.getFullYear();
+        hour = parsed.getHours();
+        minute = parsed.getMinutes();
+    }
+
+    const dd = String(day).padStart(2, "0");
+    const mm = String(month + 1).padStart(2, "0");
+    const period = hour >= 12 ? "PM" : "AM";
+    let displayHour = hour % 12;
+    if (displayHour === 0) displayHour = 12;
+    const hh = String(displayHour).padStart(2, "0");
+    const min = String(minute).padStart(2, "0");
+
+    return `${dd}/${mm}/${year} ${hh}:${min} ${period}`;
+}
+
+        function dmsToDecimal(deg, min, sec, dir) {
+            let dec = +deg + (+min || 0) / 60 + (+sec || 0) / 3600;
+            if (dir === "S" || dir === "W") dec *= -1;
+            return dec;
+        }
+
+        function parseCoordinates(input) {
+            input = input.trim();
+
+            let m = input.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+            if (m) return { lat: +m[1], lng: +m[2] };
+
+            m = input.match(/^\s*(\d+(?:\.\d+)?)\s*([NS])\s*[,\s]+\s*(\d+(?:\.\d+)?)\s*([EW])\s*$/i);
+            if (m) {
+                let lat = +m[1], lng = +m[3];
+                if (m[2].toUpperCase() === "S") lat *= -1;
+                if (m[4].toUpperCase() === "W") lng *= -1;
+                return { lat, lng };
+            }
+
+            m = input.match(/(\d+)[°º]\s*(\d+)[′']\s*(\d+(?:\.\d+)?)[″"]\s*([NS])\s*,?\s*(\d+)[°º]\s*(\d+)[′']\s*(\d+(?:\.\d+)?)[″"]\s*([EW])/i);
+            if (m) {
+                return {
+                    lat: dmsToDecimal(m[1], m[2], m[3], m[4].toUpperCase()),
+                    lng: dmsToDecimal(m[5], m[6], m[7], m[8].toUpperCase())
+                };
+            }
+
+            return null;
+        }
+
+        function getDistanceMeters(lat1, lon1, lat2, lon2) {
+            const R = 6371000;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) *
+                Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) *
+                Math.sin(dLon / 2);
+
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        async function fetchAddressFromCoordinates() {
+            const parsed = parseCoordinates(coordinates.value);
+            if (!parsed) {
+                alert("Please enter valid coordinates (e.g., 26.843987, 80.943913)");
+                return;
+            }
+
+            const { lat, lng } = parsed;
+
+            if (lastLat !== null && lastLng !== null) {
+                const distance = getDistanceMeters(lastLat, lastLng, lat, lng);
+                if (distance < 10) {
+                    loadLocation();
+                    return;
+                }
+            }
+
+            lastLat = lat;
+            lastLng = lng;
+
+            try {
+                const res = await fetch(
+                    `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=19&addressdetails=1`
+                );
+                const data = await res.json();
+
+                if (data && data.display_name) {
+                    const parts = data.display_name
+                        .split(",")
+                        .map(item => item.trim())
+                        .filter(part => !/^india$/i.test(part));
+
+                    address.value = parts.join("\n");
+                } else {
+                    address.value = "Address not found";
+                }
+            } catch (e) {
+                console.error("Address lookup failed:", e);
+            }
+
+            loadLocation();
+        }
+
+        function loadLocation() {
+            const parsed = parseCoordinates(coordinates.value);
+            if (!parsed) return;
+
+            const { lat, lng } = parsed;
+            gpsLink.href = `https://maps.google.com/?q=${lat},${lng}`;
+
+            const formattedDateTime = formatDateTime(dateTime.value);
+            const formattedLat = `${Math.abs(lat).toFixed(6)}${lat >= 0 ? "N" : "S"}`;
+            const formattedLng = `${Math.abs(lng).toFixed(6)}${lng >= 0 ? "E" : "W"}`;
+
+            locationInfo.innerHTML = `
+                <div>${formattedDateTime}</div>
+                <div>${formattedLat}, ${formattedLng}</div>
+                <div>${address.value.replace(/\n/g, "<br>")}</div>
+            `;
+
+            map.setView([lat, lng], 18);
+            marker.setLatLng([lat, lng]);
+            setTimeout(() => map.invalidateSize(), 300);
+        }
+
+        coordinates.addEventListener("change", fetchAddressFromCoordinates);
+        dateTime.addEventListener("input", loadLocation);
+        dateTime.addEventListener("blur", () => {
+            dateTime.value = formatDateTime(dateTime.value);
+            loadLocation();
+        });
+        address.addEventListener("input", loadLocation);
+
+        function getDownloadFileName() {
+            const rawMeter = meterNumber.value.trim();
+            if (rawMeter) {
+                const safeMeter = rawMeter.replace(/[<>:"/\\|?*]+/g, "_");
+                return `${safeMeter}.png`;
+            }
+            const timestamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+            return `GPS_Image_${timestamp}.png`;
+        }
+
+        function downloadGPSImage() {
+            const captureArea = document.getElementById("captureArea");
+            const fileName = getDownloadFileName();
+
+            const confirmDownload = confirm(
+                `Download GPS image as "${fileName}"?`
+            );
+            if (!confirmDownload) return;
+
+            html2canvas(captureArea, {
+                useCORS: true,
+                scale: 2
+            }).then(canvas => {
+                const link = document.createElement("a");
+                link.download = fileName;
+                link.href = canvas.toDataURL("image/png");
+                link.click();
+            }).catch(err => {
+                alert("Failed to generate image: " + err);
+            });
+        }
+
+        initializeMap();
+    </script>
+
+</body>
+
+</html>
