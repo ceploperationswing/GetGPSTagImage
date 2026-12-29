@@ -7,8 +7,11 @@
     <title>GPS Image Generator</title>
 
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <link rel="stylesheet" href="https://unpkg.com/cropperjs@1.6.2/dist/cropper.min.css">
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <script src="https://unpkg.com/cropperjs@1.6.2/dist/cropper.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 
     <style>
         * {
@@ -23,19 +26,68 @@
             color: #1f2937;
         }
 
+        .workspace {
+            max-width: 1380px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: minmax(440px, 1fr) minmax(380px, 560px);
+            gap: 20px;
+            align-items: start;
+        }
+
         .card {
-            max-width: 750px;
-            margin: 0 auto 20px;
+            width: 100%;
+            margin: 0;
             padding: 25px;
             background: #fff;
             border-radius: 15px;
             box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
         }
 
+        .previewCard {
+            position: sticky;
+            top: 20px;
+        }
+
         h2 {
-            margin: 0 0 20px;
+            margin: 0 0 18px;
             text-align: center;
             color: #1f2937;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #e5e7eb;
+            padding-bottom: 10px;
+            flex-wrap: wrap;
+        }
+
+        .tabBtn {
+            border: 1px solid #d1d5db;
+            background: #f9fafb;
+            color: #374151;
+            padding: 10px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+
+        .tabBtn.active {
+            background: #2563eb;
+            color: #fff;
+            border-color: #2563eb;
+        }
+
+        .tabPanel {
+            display: none;
+        }
+
+        .tabPanel.active {
+            display: block;
         }
 
         .formRow {
@@ -70,6 +122,45 @@
             min-height: 85px;
         }
 
+        .sizeControl {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .sizeControl input[type="range"] {
+            flex: 1;
+            cursor: pointer;
+        }
+
+        .sizeBtn {
+            width: 34px;
+            height: 34px;
+            border: 1px solid #d1d5db;
+            background: #f9fafb;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            color: #1f2937;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .sizeBtn:hover {
+            background: #e5e7eb;
+        }
+
+        .sizeValue {
+            min-width: 52px;
+            text-align: center;
+            font-size: 13px;
+            font-weight: 600;
+            color: #374151;
+        }
+
         .btnRow {
             display: flex;
             justify-content: center;
@@ -80,7 +171,7 @@
 
         .btn {
             border: none;
-            padding: 12px 20px;
+            padding: 11px 18px;
             border-radius: 8px;
             cursor: pointer;
             font-weight: 600;
@@ -102,41 +193,98 @@
             background: #16a34a;
         }
 
-        /* GPS Image Preview Area */
+        .btn-slate {
+            background: #475569;
+        }
+
+        .statusBox {
+            margin-top: 12px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            font-size: 13px;
+            color: #334155;
+        }
+
+        .cropStage {
+            max-width: 100%;
+            height: 440px;
+            background: #111827;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 14px;
+        }
+
+        .cropStage img {
+            display: block;
+            max-width: 100%;
+        }
+
         .preview-wrapper {
             display: flex;
             justify-content: center;
-            align-items: center;
+            align-items: flex-start;
         }
 
         .image-container {
             position: relative;
             display: inline-block;
-            width: 450px;
+            width: 510px;
             max-width: 100%;
-            background: #ddd;
+            min-height: 260px;
+            background: #e5e7eb;
             overflow: hidden;
+            line-height: 0;
+        }
+
+        .image-container.has-image {
+            width: fit-content;
+            min-height: 0;
+            background: transparent;
         }
 
         .main-image {
             display: block;
+            width: 510px;
+            max-width: 100%;
+            height: auto;
+        }
+
+        .main-image:not([src]),
+        .main-image[src=""] {
+            display: none;
+        }
+
+        .empty-placeholder {
+            display: flex;
+            align-items: center;
+            justify-content: center;
             width: 100%;
-            height: 450px;
-            object-fit: cover;
-            background: #e5e7eb;
+            height: 260px;
+            color: #4b5563;
+            font-size: 14px;
+            line-height: 1.4;
+            padding: 20px;
+            text-align: center;
+        }
+
+        .image-container.has-image .empty-placeholder {
+            display: none;
         }
 
         .map-overlay {
             position: absolute;
-            bottom: 15px;
-            left: 15px;
-            width: 110px;
-            height: 85px;
+            bottom: 14px;
+            left: 14px;
+            width: 115px;
+            height: 90px;
             border-radius: 5px;
             overflow: hidden;
             background: #fff;
-            opacity: 0.85;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+            opacity: 0.9;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+            line-height: normal;
         }
 
         #map {
@@ -166,14 +314,24 @@
 
         .overlay-text {
             position: absolute;
-            bottom: 15px;
-            right: 15px;
-            max-width: 300px;
+            bottom: 14px;
+            right: 14px;
+            max-width: 62%;
             color: #fff;
             text-align: right;
-            text-shadow: 1px 1px 4px #000, 0 0 6px rgba(0, 0, 0, 0.8);
+            text-shadow: 1px 1px 4px #000, 0 0 6px rgba(0, 0, 0, 0.9);
             font-size: 12px;
             line-height: 1.35;
+        }
+
+        @media (max-width: 1080px) {
+            .workspace {
+                grid-template-columns: 1fr;
+            }
+
+            .previewCard {
+                position: static;
+            }
         }
 
         @media (max-width: 600px) {
@@ -192,79 +350,206 @@
 
 <body>
 
-    <div class="card">
-        <h2>GPS Image Generator</h2>
+    <div class="workspace">
+        <div class="card">
+            <h2>GPS Image Generator</h2>
 
-        <div class="formRow">
-            <label for="meterNumber">Meter Number</label>
-            <input type="text" id="meterNumber" placeholder="e.g. MTR-10293847">
-        </div>
+            <div class="tabs">
+                <button type="button" class="tabBtn active" data-tab="generatorTab" onclick="switchTab('generatorTab')">
+                    GPS Generator
+                </button>
+                <button type="button" class="tabBtn" data-tab="cropTab" onclick="switchTab('cropTab')">
+                    Crop Image
+                </button>
+                <button type="button" class="tabBtn" data-tab="ocrTab" onclick="switchTab('ocrTab')">
+                    Auto-Read GPS &amp; Time
+                </button>
+            </div>
 
-        <div class="formRow">
-            <label for="imageUpload">Upload Picture</label>
-            <input type="file" id="imageUpload" accept="image/*" onchange="loadImage(event)">
-        </div>
-
-        <div class="formRow">
-            <label for="dateTime">Date & Time</label>
-            <input type="text" id="dateTime" placeholder="e.g. 26-12-2026 14:00 or 2026-12-26T12:00">
-        </div>
-
-        <div class="formRow">
-            <label for="coordinates">Coordinates</label>
-            <input type="text" id="coordinates" placeholder="e.g. 26.843987, 80.943913">
-        </div>
-
-        <div class="formRow">
-            <label>Google Maps</label>
-            <a id="gpsLink" href="#" target="_blank" style="font-size: 14px; color: #2563eb;">
-                Open Location in Google Maps
-            </a>
-        </div>
-
-        <div class="formRow">
-            <label for="address">Address</label>
-            <textarea id="address" rows="4" placeholder="Address will auto-fill from coordinates or type manually"></textarea>
-        </div>
-
-        <div class="btnRow">
-            <button onclick="fetchAddressFromCoordinates()" class="btn btn-blue">
-                Update GPS Details
-            </button>
-            <button onclick="downloadGPSImage()" class="btn btn-green">
-                Download GPS Image
-            </button>
-        </div>
-    </div>
-
-    <div class="card">
-        <div class="preview-wrapper">
-            <div class="image-container" id="captureArea">
-                <img class="main-image" id="uploadImg" alt="Uploaded Preview">
-
-                <div class="map-overlay">
-                    <div class="logo">GPS Map Camera</div>
-                    <div id="map"></div>
-                    <div class="google-label">Google</div>
+            <div id="generatorTab" class="tabPanel active">
+                <div class="formRow">
+                    <label for="meterNumber">Meter Number</label>
+                    <input type="text" id="meterNumber" placeholder="e.g. AKD0013391">
                 </div>
 
-                <div class="overlay-text" id="locationInfo">GPS Details Loading...</div>
+                <div class="formRow">
+                    <label for="imageUpload">Upload Picture</label>
+                    <input type="file" id="imageUpload" accept="image/*" onchange="handleFileUpload(event)">
+                </div>
+
+                <div class="formRow">
+                    <label for="dateTime">Date &amp; Time</label>
+                    <input type="text" id="dateTime" placeholder="e.g. 2026-11-27 12:12:54 or 26122026 13:43">
+                </div>
+
+                <div class="formRow">
+                    <label for="coordinates">Coordinates</label>
+                    <input type="text" id="coordinates" placeholder="e.g. 22.8079179, 88.6046914">
+                </div>
+
+                <div class="formRow">
+                    <label>Google Maps</label>
+                    <a id="gpsLink" href="#" target="_blank" style="font-size: 14px; color: #2563eb;">
+                        Open Location in Google Maps
+                    </a>
+                </div>
+
+                <div class="formRow">
+                    <label for="address">Address</label>
+                    <textarea id="address" rows="4" placeholder="Address will auto-fill from coordinates or type manually"></textarea>
+                </div>
+
+                <div class="formRow">
+                    <label for="textSizeSlider">GPS Text Size</label>
+                    <div class="sizeControl">
+                        <button type="button" class="sizeBtn" onclick="changeTextSize(-1)" title="Decrease text size">&minus;</button>
+                        <input type="range" id="textSizeSlider" min="8" max="28" step="1" value="12" oninput="setTextSize(this.value)">
+                        <button type="button" class="sizeBtn" onclick="changeTextSize(1)" title="Increase text size">+</button>
+                        <span class="sizeValue" id="textSizeValue">12px</span>
+                    </div>
+                </div>
+
+                <div class="formRow">
+                    <label for="mapSizeSlider">Map Camera Size</label>
+                    <div class="sizeControl">
+                        <button type="button" class="sizeBtn" onclick="changeMapSize(-15)" title="Decrease map size">&minus;</button>
+                        <input type="range" id="mapSizeSlider" min="70" max="220" step="5" value="115" oninput="setMapSize(this.value)">
+                        <button type="button" class="sizeBtn" onclick="changeMapSize(15)" title="Increase map size">+</button>
+                        <span class="sizeValue" id="mapSizeValue">115px</span>
+                    </div>
+                </div>
+
+                <div class="btnRow">
+                    <button type="button" onclick="fetchAddressFromCoordinates()" class="btn btn-blue">
+                        Update GPS Details
+                    </button>
+                    <button type="button" onclick="downloadGPSImage()" class="btn btn-green">
+                        Download GPS Image
+                    </button>
+                </div>
+
+                <div id="ocrStatusMain" class="statusBox">Upload an image to auto-extract coordinates, date/time, and meter serial.</div>
+            </div>
+
+            <div id="cropTab" class="tabPanel">
+                <div class="cropStage">
+                    <img id="cropImage" alt="Crop source">
+                </div>
+
+                <div class="btnRow">
+                    <button type="button" onclick="setCropPreset('ocr')" class="btn btn-slate">OCR Header Strip</button>
+                    <button type="button" onclick="setCropPreset('full')" class="btn btn-slate">Full Meter Crop</button>
+                    <button type="button" onclick="rotateCrop(-90)" class="btn btn-slate">Rotate Left</button>
+                    <button type="button" onclick="rotateCrop(90)" class="btn btn-slate">Rotate Right</button>
+                    <button type="button" onclick="applyCropToGPS()" class="btn btn-green">Apply Crop to GPS Image</button>
+                    <button type="button" onclick="switchTab('generatorTab')" class="btn btn-blue">Back to Generator</button>
+                </div>
+            </div>
+
+            <div id="ocrTab" class="tabPanel">
+                <div class="formRow">
+                    <label for="ocrRawText">Detected OCR Text</label>
+                    <textarea id="ocrRawText" rows="6" placeholder="Raw OCR text from the uploaded image header will appear here"></textarea>
+                </div>
+
+                <div class="btnRow">
+                    <button type="button" onclick="runOCRFromSource(true)" class="btn btn-blue">Re-Scan Image</button>
+                    <button type="button" onclick="applyManualOCRParse()" class="btn btn-green">Apply Parsed Values</button>
+                </div>
+
+                <div id="ocrStatusTab" class="statusBox">Waiting for image scan...</div>
+            </div>
+        </div>
+
+        <div class="card previewCard">
+            <div class="preview-wrapper">
+                <div class="image-container" id="captureArea">
+                    <div class="empty-placeholder" id="previewPlaceholder">Open Crop Image tab to apply the photo.</div>
+                    <img class="main-image" id="uploadImg" alt="GPS preview">
+
+                    <div class="map-overlay" id="mapOverlay">
+                        <div class="logo">GPS Map Camera</div>
+                        <div id="map"></div>
+                        <div class="google-label">Google</div>
+                    </div>
+
+                    <div class="overlay-text" id="locationInfo">GPS Details Loading...</div>
+                </div>
             </div>
         </div>
     </div>
 
     <script>
         const meterNumber = document.getElementById("meterNumber");
+        const captureArea = document.getElementById("captureArea");
+        const previewPlaceholder = document.getElementById("previewPlaceholder");
         const uploadImg = document.getElementById("uploadImg");
+        const cropImage = document.getElementById("cropImage");
         const dateTime = document.getElementById("dateTime");
         const coordinates = document.getElementById("coordinates");
         const address = document.getElementById("address");
         const gpsLink = document.getElementById("gpsLink");
         const locationInfo = document.getElementById("locationInfo");
+        const mapOverlay = document.getElementById("mapOverlay");
+        const textSizeSlider = document.getElementById("textSizeSlider");
+        const textSizeValue = document.getElementById("textSizeValue");
+        const mapSizeSlider = document.getElementById("mapSizeSlider");
+        const mapSizeValue = document.getElementById("mapSizeValue");
+        const ocrRawText = document.getElementById("ocrRawText");
+        const ocrStatusMain = document.getElementById("ocrStatusMain");
+        const ocrStatusTab = document.getElementById("ocrStatusTab");
 
         let map, marker;
         let lastLat = null;
         let lastLng = null;
+        let cropper = null;
+        let currentSourceDataUrl = "";
+        let initialCropMode = "full";
+
+        function setTextSize(size) {
+            const clamped = Math.min(28, Math.max(8, parseInt(size, 10) || 12));
+            locationInfo.style.fontSize = clamped + "px";
+            textSizeSlider.value = clamped;
+            textSizeValue.textContent = clamped + "px";
+        }
+
+        function changeTextSize(delta) {
+            const current = parseInt(textSizeSlider.value, 10) || 12;
+            setTextSize(current + delta);
+        }
+
+        function setMapSize(width) {
+            const clamped = Math.min(220, Math.max(70, parseInt(width, 10) || 115));
+            const height = Math.round(clamped * (90 / 115));
+            mapOverlay.style.width = clamped + "px";
+            mapOverlay.style.height = height + "px";
+            mapSizeSlider.value = clamped;
+            mapSizeValue.textContent = clamped + "px";
+            if (map) {
+                setTimeout(() => map.invalidateSize(), 120);
+            }
+        }
+
+        function changeMapSize(delta) {
+            const current = parseInt(mapSizeSlider.value, 10) || 115;
+            setMapSize(current + delta);
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll(".tabPanel").forEach(panel => {
+                panel.classList.toggle("active", panel.id === tabId);
+            });
+            document.querySelectorAll(".tabBtn").forEach(btn => {
+                btn.classList.toggle("active", btn.dataset.tab === tabId);
+            });
+
+            if (tabId === "cropTab") {
+                initCropper(initialCropMode);
+            }
+            if (map) {
+                setTimeout(() => map.invalidateSize(), 200);
+            }
+        }
 
         function initializeMap() {
             map = L.map("map", {
@@ -296,65 +581,235 @@
             }).addTo(map);
         }
 
-        function loadImage(event) {
+        function handleFileUpload(event) {
             const file = event.target.files[0];
-            if (file) {
-                uploadImg.src = URL.createObjectURL(file);
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+                currentSourceDataUrl = e.target.result;
+                cropImage.src = currentSourceDataUrl;
+                initialCropMode = "full";
+
+                uploadImg.removeAttribute("src");
+                captureArea.classList.remove("has-image");
+                previewPlaceholder.textContent = "Open Crop Image tab to apply the photo.";
+
+                if (cropper) {
+                    cropper.destroy();
+                    cropper = null;
+                }
+
+                await runOCRFromSource(false);
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function initCropper(mode = "full") {
+            if (!currentSourceDataUrl) return;
+            if (cropper) {
+                cropper.destroy();
+            }
+            cropper = new Cropper(cropImage, {
+                viewMode: 1,
+                autoCropArea: 0.95,
+                responsive: true,
+                ready() {
+                    setCropPreset(mode);
+                }
+            });
+        }
+
+        function setCropPreset(mode) {
+            if (!cropper) return;
+            initialCropMode = mode;
+            const imgData = cropper.getImageData();
+            if (!imgData || !imgData.naturalWidth || !imgData.naturalHeight) return;
+
+            if (mode === "ocr") {
+                cropper.setData({
+                    x: 0,
+                    y: 0,
+                    width: imgData.naturalWidth,
+                    height: Math.max(60, Math.round(imgData.naturalHeight * 0.11))
+                });
+            } else {
+                cropper.setData({
+                    x: 0,
+                    y: 0,
+                    width: imgData.naturalWidth,
+                    height: imgData.naturalHeight
+                });
             }
         }
 
-        function formatDateTime(input) {
-    if (!input || !input.trim()) return "";
-    const str = input.trim();
-
-    let day, month, year, hour = 0, minute = 0;
-
-    // 0. Match compact DDMMYYYY (with optional time & AM/PM)
-    let m = str.match(/^(\d{2})(\d{2})(\d{4})(?:[\s,T]+(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?)?$/i);
-    if (m) {
-        day = parseInt(m[1], 10);
-        month = parseInt(m[2], 10) - 1;
-        year = parseInt(m[3], 10);
-        hour = m[4] ? parseInt(m[4], 10) : 0;
-        minute = m[5] ? parseInt(m[5], 10) : 0;
-        const ampm = m[6] ? m[6].toUpperCase() : null;
-
-        if (ampm === "PM" && hour < 12) hour += 12;
-        if (ampm === "AM" && hour === 12) hour = 0;
-    } else if ((m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:[\s,T]+(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?)?$/i))) {
-        // Match DD/MM/YYYY or DD-MM-YYYY (with optional time and AM/PM)
-        day = parseInt(m[1], 10);
-        month = parseInt(m[2], 10) - 1;
-        year = parseInt(m[3], 10);
-        hour = m[4] ? parseInt(m[4], 10) : 0;
-        minute = m[5] ? parseInt(m[5], 10) : 0;
-        const ampm = m[6] ? m[6].toUpperCase() : null;
-
-        if (ampm === "PM" && hour < 12) hour += 12;
-        if (ampm === "AM" && hour === 12) hour = 0;
-    } else {
-        // Fallback for ISO / YYYY-MM-DD / text date-times
-        const parsed = new Date(str);
-        if (isNaN(parsed.getTime())) {
-            return str;
+        function rotateCrop(deg) {
+            if (cropper) cropper.rotate(deg);
         }
-        day = parsed.getDate();
-        month = parsed.getMonth();
-        year = parsed.getFullYear();
-        hour = parsed.getHours();
-        minute = parsed.getMinutes();
-    }
 
-    const dd = String(day).padStart(2, "0");
-    const mm = String(month + 1).padStart(2, "0");
-    const period = hour >= 12 ? "PM" : "AM";
-    let displayHour = hour % 12;
-    if (displayHour === 0) displayHour = 12;
-    const hh = String(displayHour).padStart(2, "0");
-    const min = String(minute).padStart(2, "0");
+        function applyCropToGPS() {
+            if (!cropper) return;
+            const croppedCanvas = cropper.getCroppedCanvas({
+                imageSmoothingQuality: "high"
+            });
+            if (!croppedCanvas) return;
 
-    return `${dd}/${mm}/${year} ${hh}:${min} ${period}`;
-}
+            const croppedUrl = croppedCanvas.toDataURL("image/png");
+            uploadImg.onload = () => {
+                captureArea.classList.add("has-image");
+                if (map) {
+                    setTimeout(() => map.invalidateSize(), 150);
+                }
+            };
+            uploadImg.src = croppedUrl;
+            switchTab("generatorTab");
+        }
+
+        function extractTopBannerCanvas(dataUrl) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => {
+                    const cropH = Math.max(80, Math.round(img.height * 0.11));
+                    const canvas = document.createElement("canvas");
+                    canvas.width = img.width;
+                    canvas.height = cropH;
+                    const ctx = canvas.getContext("2d");
+                    ctx.drawImage(img, 0, 0, img.width, cropH, 0, 0, img.width, cropH);
+                    resolve(canvas);
+                };
+                img.onerror = reject;
+                img.src = dataUrl;
+            });
+        }
+
+        function parseOCRText(rawText) {
+            const clean = rawText.replace(/\s+/g, " ").trim();
+
+            let latLng = "";
+            const coordMatch = clean.match(/(-?\d{1,2}\.\d{4,8})\s*[,;:\s]\s*(-?\d{1,3}\.\d{4,8})/);
+            if (coordMatch) {
+                let a = parseFloat(coordMatch[1]);
+                let b = parseFloat(coordMatch[2]);
+                if (Math.abs(a) > 60 && Math.abs(b) < 40) {
+                    [a, b] = [b, a];
+                }
+                latLng = `${a.toFixed(7)}, ${b.toFixed(7)}`;
+            }
+
+            let dt = "";
+            const isoMatch = clean.match(/(\d{4}[-/]\d{1,2}[-/]\d{1,2}[\sT]+\d{1,2}:\d{2}(?::\d{2})?)/);
+            const dmyMatch = clean.match(/(\d{1,2}[-/]\d{1,2}[-/]\d{4}[\sT]+\d{1,2}:\d{2}(?::\d{2})?)/);
+            if (isoMatch) {
+                dt = formatDateTime(isoMatch[1]);
+            } else if (dmyMatch) {
+                dt = formatDateTime(dmyMatch[1]);
+            }
+
+            const serialMatch = clean.match(/\b([A-Z]{2,5}\d{5,10})\b/);
+            const serial = serialMatch ? serialMatch[1] : "";
+
+            return { latLng, dt, serial };
+        }
+
+        async function runOCRFromSource(showAlertOnFail) {
+            if (!currentSourceDataUrl) {
+                if (showAlertOnFail) alert("Please upload an image first.");
+                return;
+            }
+
+            setOCRStatus("Cropping header strip & reading coordinates and date/time...");
+
+            try {
+                const bannerCanvas = await extractTopBannerCanvas(currentSourceDataUrl);
+                const result = await Tesseract.recognize(bannerCanvas, "eng");
+                const text = (result && result.data && result.data.text) ? result.data.text.trim() : "";
+                ocrRawText.value = text;
+
+                const { latLng, dt, serial } = parseOCRText(text);
+
+                if (latLng) coordinates.value = latLng;
+                if (dt) dateTime.value = dt;
+                if (serial && !meterNumber.value.trim()) meterNumber.value = serial;
+
+                if (latLng) {
+                    await fetchAddressFromCoordinates();
+                } else {
+                    loadLocation();
+                }
+
+                setOCRStatus(
+                    `OCR complete from header crop. Coordinates: ${latLng || "not detected"} | Date/Time: ${dt || "not detected"}. Open Crop Image tab to apply the photo.`
+                );
+            } catch (err) {
+                console.error("OCR failed:", err);
+                setOCRStatus("Could not auto-read image text. Enter coordinates and date/time manually.");
+                if (showAlertOnFail) alert("OCR scan failed: " + err.message);
+            }
+        }
+
+        function applyManualOCRParse() {
+            const { latLng, dt, serial } = parseOCRText(ocrRawText.value);
+            if (latLng) coordinates.value = latLng;
+            if (dt) dateTime.value = dt;
+            if (serial) meterNumber.value = serial;
+            switchTab("generatorTab");
+            if (latLng) {
+                fetchAddressFromCoordinates();
+            } else {
+                loadLocation();
+            }
+        }
+
+        function setOCRStatus(msg) {
+            ocrStatusMain.textContent = msg;
+            ocrStatusTab.textContent = msg;
+        }
+
+        function formatDateTime(input) {
+            if (!input || !input.trim()) return "";
+            const str = input.trim();
+
+            let day, month, year, hour = 0, minute = 0;
+
+            let m = str.match(/^(\d{2})(\d{2})(\d{4})(?:[\s,T]+(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?)?$/i);
+            if (m) {
+                day = parseInt(m[1], 10);
+                month = parseInt(m[2], 10) - 1;
+                year = parseInt(m[3], 10);
+                hour = m[4] ? parseInt(m[4], 10) : 0;
+                minute = m[5] ? parseInt(m[5], 10) : 0;
+                const ampm = m[6] ? m[6].toUpperCase() : null;
+                if (ampm === "PM" && hour < 12) hour += 12;
+                if (ampm === "AM" && hour === 12) hour = 0;
+            } else if ((m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})(?:[\s,T]+(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?)?$/i))) {
+                day = parseInt(m[1], 10);
+                month = parseInt(m[2], 10) - 1;
+                year = parseInt(m[3], 10);
+                hour = m[4] ? parseInt(m[4], 10) : 0;
+                minute = m[5] ? parseInt(m[5], 10) : 0;
+                const ampm = m[6] ? m[6].toUpperCase() : null;
+                if (ampm === "PM" && hour < 12) hour += 12;
+                if (ampm === "AM" && hour === 12) hour = 0;
+            } else {
+                const parsed = new Date(str);
+                if (isNaN(parsed.getTime())) return str;
+                day = parsed.getDate();
+                month = parsed.getMonth();
+                year = parsed.getFullYear();
+                hour = parsed.getHours();
+                minute = parsed.getMinutes();
+            }
+
+            const dd = String(day).padStart(2, "0");
+            const mm = String(month + 1).padStart(2, "0");
+            const period = hour >= 12 ? "PM" : "AM";
+            let displayHour = hour % 12;
+            if (displayHour === 0) displayHour = 12;
+            const hh = String(displayHour).padStart(2, "0");
+            const min = String(minute).padStart(2, "0");
+
+            return `${dd}/${mm}/${year} ${hh}:${min} ${period}`;
+        }
 
         function dmsToDecimal(deg, min, sec, dir) {
             let dec = +deg + (+min || 0) / 60 + (+sec || 0) / 3600;
@@ -405,7 +860,7 @@
         async function fetchAddressFromCoordinates() {
             const parsed = parseCoordinates(coordinates.value);
             if (!parsed) {
-                alert("Please enter valid coordinates (e.g., 26.843987, 80.943913)");
+                alert("Please enter valid coordinates (e.g., 22.8079179, 88.6046914)");
                 return;
             }
 
@@ -486,13 +941,13 @@
         }
 
         function downloadGPSImage() {
-            const captureArea = document.getElementById("captureArea");
+            if (!captureArea.classList.contains("has-image")) {
+                alert("Open Crop Image tab to apply the photo before downloading.");
+                return;
+            }
             const fileName = getDownloadFileName();
 
-            const confirmDownload = confirm(
-                `Download GPS image as "${fileName}"?`
-            );
-            if (!confirmDownload) return;
+            if (!confirm(`Download GPS image as "${fileName}"?`)) return;
 
             html2canvas(captureArea, {
                 useCORS: true,
@@ -508,6 +963,8 @@
         }
 
         initializeMap();
+        setTextSize(12);
+        setMapSize(115);
     </script>
 
 </body>
